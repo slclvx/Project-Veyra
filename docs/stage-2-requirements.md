@@ -255,6 +255,6 @@ Stage 2 is complete when all of these are true:
    temporary store holds.
 4. Limits are read through `getLimits()` so plan-based limits can come later.
 5. Architecture documentation is updated first, in a separate documentation-only pull
-   request (this one).
+   request (PR #2).
 
 Scope, dependencies and the approved decisions are otherwise unchanged.

@@ -222,15 +222,16 @@ Not yet decided. Each has a decision gate. Nothing in the current stage depends 
 | 1 | Temporary cloud storage provider (Supabase Storage, Cloudflare R2, Vercel Blob or other), and how guest sessions are isolated in it. | Stage 3 |
 | 2 | Where the first cloud steps run: a Next.js server route, or a container worker. Depends on the transcription provider's file-size limits and whether FFmpeg is needed server-side. | Stage 3 |
 | 3 | Whether transcripts and subtitles are a new artifact kind (`text`) or file formats under an existing kind. | Stage 3 |
-| 4 | Run-record privacy policy: what is stored about AI prompts and outputs, and for how long. Proposal: store template IDs and hashes by default, not content. | Stage 4 |
-| 5 | Limits on definition complexity: maximum steps, slots and parameters. | Stage 4 |
-| 6 | Whether independent steps run in parallel, and with what limits. | Stage 5 |
-| 7 | Operation deprecation window: how long a deprecated version keeps running before removal. | Stage 5 |
-| 8 | How a guest's personal workspace is claimed when they register. | Stage 7 |
-| 9 | Artifact retention and storage quotas, and how they tie to future plans. | Stage 7 |
-| 10 | Output file naming: default from the input name plus operation suffix, or custom templates. Custom templates are deferred. | Stage 6 |
-| 11 | Repository license, and the license terms for user-published workflows. | Before any public release |
-| 12 | Final product name and trademark check (Veyra is provisional). | Before any public release |
+| 4 | Which video encoders and output formats can ship without GPL components. Common FFmpeg WebAssembly builds include a GPL H.264 encoder, so this needs research before output formats are chosen. | Stage 3 |
+| 5 | Run-record privacy policy: what is stored about AI prompts and outputs, and for how long. Proposal: store template IDs and hashes by default, not content. | Stage 4 |
+| 6 | Limits on definition complexity: maximum steps, slots and parameters. | Stage 4 |
+| 7 | Whether independent steps run in parallel, and with what limits. | Stage 5 |
+| 8 | Operation deprecation window: how long a deprecated version keeps running before removal. | Stage 5 |
+| 9 | Output file naming: default from the input name plus operation suffix, or custom templates. Custom templates are deferred. | Stage 6 |
+| 10 | How a guest's personal workspace is claimed when they register. | Stage 7 |
+| 11 | Artifact retention and storage quotas, and how they tie to future plans. | Stage 7 |
+| 12 | Repository license, and the license terms for user-published workflows. | Before any public release |
+| 13 | Final product name and trademark check (Veyra is provisional). | Before any public release |
 
 ## 12. Document map
 

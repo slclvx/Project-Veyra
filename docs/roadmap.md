@@ -10,7 +10,7 @@ design, see [`architecture.md`](architecture.md) and [`workflow-model.md`](workf
 |---|---|
 | Stage 0: Planning and architecture | Done |
 | Stage 1: Foundation (app shell, landing, workspace layout, file picker) | Done, on `main` |
-| Architecture update (documentation only) | In review (this change) |
+| Architecture update (documentation only) | Done (PR #2) |
 | Stage 2: File system | Next. Requirements in [`stage-2-requirements.md`](stage-2-requirements.md) |
 | Stages 3 to 8 | Planned below |
 | After private beta | Phases A to D below |
@@ -41,13 +41,15 @@ no server, accounts or database. Full requirements in
 - Implement and test independently, before connecting any of them: video compression,
   audio extraction, audio transcription (hosted provider behind a replaceable interface),
   subtitle generation.
-- Add the first non-file artifact kind (text results) and subtitle and transcript formats.
+- Add transcript and subtitle formats. Whether they sit under a new `text` artifact kind or
+  under an existing kind is a decision gate below.
 - First cloud step: upload path, temporary storage, deletion policy, restricted
   permissions. Created here, not earlier, because this is the first thing that needs it.
 - Each operation version gets fixed test cases (see versioning in the workflow model).
-- **Decision gates:** temporary storage provider; where cloud steps run; and which video
-  encoders can ship without GPL components (common FFmpeg WebAssembly builds include a GPL
-  H.264 encoder, so this needs research before choosing output formats).
+- **Decision gates:** temporary storage provider and guest isolation; where cloud steps run;
+  whether transcripts and subtitles are a new artifact kind or formats under an existing kind;
+  and which video encoders can ship without GPL components (common FFmpeg WebAssembly builds
+  include a GPL H.264 encoder, so this needs research before choosing output formats).
 - **Not included:** the engine, the AI planner, accounts.
 
 ### Stage 4: Workflow schema and AI planner
@@ -77,6 +79,8 @@ no server, accounts or database. Full requirements in
   Each is a one-step workflow. No new engine features.
 - PDF merge and split with a permissively licensed library. Basic PDF compression only if a
   non-AGPL option is found. Otherwise the promise is scoped down.
+- **Decision gate:** output file naming (default from the input name plus an operation
+  suffix, or custom templates).
 - **Not included:** anything that changes the flagship pipeline.
 
 ### Stage 7: Accounts and persistence
@@ -92,7 +96,8 @@ no server, accounts or database. Full requirements in
 
 Guest and registered access, supported formats, invalid files, large files, processing
 failures, multi-step workflows, cloud behavior, privacy and access controls, responsive
-layouts. A published list of known limitations. A repository license decision and the LGPL
+layouts. A published list of known limitations. A repository license decision, the license terms for
+user-published workflows, the final product name and trademark check, and the LGPL
 compliance review (see [`dependencies.md`](dependencies.md)).
 
 ## After the private beta
