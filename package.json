@@ -1,0 +1,16 @@
+{
+  "name": "veyra",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Veyra: describe the job, get the files.",
+  "scripts": {
+    "dev": "pnpm --filter @veyra/web dev",
+    "build": "pnpm --filter @veyra/web build",
+    "start": "pnpm --filter @veyra/web start",
+    "lint": "pnpm --filter @veyra/web lint",
+    "typecheck": "pnpm --filter @veyra/web typecheck"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  }
+}
