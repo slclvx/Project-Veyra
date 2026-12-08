@@ -58,8 +58,8 @@ Rules:
 - IDs are generated, unique and opaque. Duplicate detection uses a separate fingerprint.
 - Where the bytes live (browser memory, temporary storage, cloud storage) is an
   implementation detail kept outside the record and **never appears in a definition**.
-- The `kind` list will grow (Stage 3 expects text results such as transcripts and subtitles).
-  Adding a kind is a compatible change.
+- The `kind` list may grow (Stage 3 adds transcript and subtitle formats and decides whether they
+  need a new kind). Adding a kind is a compatible change.
 
 ### Format IDs are a public contract
 
@@ -109,8 +109,8 @@ type OperationDescriptor = {
   description: string;         // plain language, shown in the UI and given to the planner
   category: string;            // "video", "audio", ...
   status: "stable" | "experimental" | "deprecated";
-  inputs: Port[];              // typed inputs
-  outputs: Port[];             // typed outputs
+  inputs: InputPort[];         // typed inputs
+  outputs: OutputPort[];       // typed outputs
   parameters: ParameterSpec[]; // labels, types, defaults, constraints
   runtimes: ("local" | "cloud")[];
   determinism: "exact" | "equivalent" | "nondeterministic"; // see section 8
@@ -118,21 +118,87 @@ type OperationDescriptor = {
   limits?: { maxInputBytes?: number };
 };
 
-type Port = {
+type InputPort = {
   name: string;                // "video"
   accepts: { kinds?: string[]; formats?: string[] };
   required: boolean;
   cardinality: "one";          // "many" is reserved, see section 12
 };
+
+type OutputPort = {
+  name: string;                // "audio"
+  produces: { kinds?: string[]; formats?: string[] };
+  cardinality: "one";          // "many" is reserved, see section 12
+  selectedBy?: { param: string; includes: string }; // see "Parameter-dependent outputs"
+};
+
+type ParameterSpec = { name: string; label: string; description?: string } & (
+  | { type: "number"; integer?: boolean; min?: number; max?: number; default: number }
+  | { type: "boolean"; default: boolean }
+  | { type: "enum"; options: string[]; default: string }
+  | { type: "multi-enum"; options: string[]; minSelections: number; maxSelections?: number; default: string[] }
+  | { type: "string"; pattern: string; maxLength: number; default: string }
+);
 ```
 
-Parameter rules:
+### Parameter types
 
-- Parameters are typed: number (with range), boolean, enum, or constrained string.
+Every parameter has a name, a label, a type, constraints and a default, so the UI, the
+planner and the validator all work from the same description. The same types are used for
+operation parameters (in descriptors) and for workflow-level parameters (section 4), so one
+set of rules and one validator covers both.
+
+| Type | Value | Validation |
+|---|---|---|
+| `number` | A number | Finite. Within `min` and `max` when given. A whole number when `integer` is set. |
+| `boolean` | `true` or `false` | Exactly a boolean. |
+| `enum` | One string | Exactly one value, and it must be one of `options`. |
+| `multi-enum` | A list of strings (a multi-select) | See the rules below. |
+| `string` | A constrained string | Matches the declared `pattern` and is at most `maxLength` characters. |
+
+**Multi-select (`multi-enum`) rules:**
+
+- `options` is a fixed list of unique strings. Each option matches `^[a-z0-9][a-z0-9._-]*$`.
+- The value is a JSON array of strings. Every entry must be one of `options`. Duplicate
+  entries are rejected, not merged.
+- `minSelections` is required and is 0 or more. `maxSelections` is optional and defaults to
+  the number of options. The number of selected entries must lie in that range.
+- An empty selection is allowed **only** when `minSelections` is 0. Otherwise it is rejected.
+  An empty selection is never treated as "all options".
+- Order carries no meaning: a selection is a set. It is normalized to the order of
+  `options` when saved, so equal selections always produce identical content hashes.
+- The `default` must itself satisfy these rules. A descriptor whose default does not is
+  invalid and fails registry checks.
+
+**Rules for all parameters:**
+
 - **A parameter can never be a file path, a URL or a command.** If an operation needs a
-  file, it is an input port.
-- Every parameter has a default, a label and constraints, so the UI, the planner and the
-  validator all work from the same description.
+  file, it is an input port. In addition to its `pattern`, the validator rejects any `string`
+  value that contains a path separator or a URL scheme.
+- A step may omit a parameter. The descriptor's default is then used, and the run record
+  stores the resolved value (section 8).
+
+### Parameter-dependent outputs
+
+Normally an output port is produced every time its step runs. An output port may instead
+declare `selectedBy`, which ties it to one option of a `multi-enum` parameter of the same
+operation. The port is produced only when that option is selected. For example,
+`subtitles.generate` has one port per subtitle format, and its `formats` parameter chooses
+which of them exist.
+
+Rules:
+
+- `selectedBy.param` must name a `multi-enum` parameter of the same operation, and
+  `includes` must be one of its options.
+- A definition may reference such a port only when the controlling parameter's value is known
+  when the definition is checked and includes that option. That means a literal
+  (`{ "value": [...] }`) in the step, or the descriptor's default when the step omits the
+  parameter. Referencing a port that is not produced is a validation error. If the
+  controlling parameter comes from a workflow parameter, the selection is not known when the
+  definition is checked, so ports tied to it cannot be referenced.
+- Each port still yields exactly one artifact. This does not introduce lists of results:
+  `cardinality: "many"` stays reserved (section 12).
+- The mechanism is declarative. There are no conditions or expressions.
 
 ### Who consumes the registry
 
@@ -145,12 +211,13 @@ Parameter rules:
 
 ## 4. Workflow definitions
 
-A definition describes *what to do*, independent of any particular files.
+A definition describes *what to do*, independent of any particular files. Identity (the
+workflow ID and version ID) lives on the stored record (section 10), not inside the
+definition, so the definition's content, and its hash, mean the same wherever it is stored.
 
 ```json
 {
   "schemaVersion": 1,
-  "id": "wf_creator_media_pipeline",
   "name": "Creator media pipeline",
   "description": "Compress a video, extract its audio, transcribe it, and make subtitles.",
   "inputs": [
@@ -199,14 +266,52 @@ A definition describes *what to do*, independent of any particular files.
   "outputs": [
     { "name": "compressed-video", "label": "Compressed video", "from": { "step": "compress", "output": "video" } },
     { "name": "audio", "label": "Audio", "from": { "step": "audio", "output": "audio" } },
-    { "name": "subtitles", "label": "Subtitles", "from": { "step": "subtitles", "output": "subtitles" } }
+    { "name": "subtitles-srt", "label": "Subtitles (SRT)", "from": { "step": "subtitles", "output": "srt" } },
+    { "name": "subtitles-vtt", "label": "Subtitles (VTT)", "from": { "step": "subtitles", "output": "vtt" } }
   ],
   "ui": {}
 }
 ```
 
-(Operations `audio.transcribe` and `subtitles.generate` and their text-based ports arrive in
-Stage 3. This example shows the target shape.)
+The operation descriptors this definition is checked against (illustrative, trimmed to the
+fields that matter here). `subtitles.generate` shows a `multi-enum` parameter and
+parameter-dependent output ports.
+
+```json
+[
+  {
+    "id": "video.compress", "version": 1,
+    "inputs": [{ "name": "video", "accepts": { "kinds": ["video"] }, "required": true, "cardinality": "one" }],
+    "outputs": [{ "name": "video", "produces": { "kinds": ["video"] }, "cardinality": "one" }],
+    "parameters": [{ "name": "quality", "label": "Quality", "type": "enum", "options": ["small", "balanced", "high"], "default": "balanced" }]
+  },
+  {
+    "id": "video.extract-audio", "version": 1,
+    "inputs": [{ "name": "video", "accepts": { "kinds": ["video"] }, "required": true, "cardinality": "one" }],
+    "outputs": [{ "name": "audio", "produces": { "kinds": ["audio"] }, "cardinality": "one" }],
+    "parameters": [{ "name": "format", "label": "Audio format", "type": "enum", "options": ["m4a", "mp3", "wav"], "default": "m4a" }]
+  },
+  {
+    "id": "audio.transcribe", "version": 1,
+    "inputs": [{ "name": "audio", "accepts": { "kinds": ["audio"] }, "required": true, "cardinality": "one" }],
+    "outputs": [{ "name": "transcript", "produces": { "formats": ["transcript-json"] }, "cardinality": "one" }],
+    "parameters": [{ "name": "language", "label": "Spoken language", "type": "enum", "options": ["auto", "en", "es", "ja"], "default": "auto" }]
+  },
+  {
+    "id": "subtitles.generate", "version": 1,
+    "inputs": [{ "name": "transcript", "accepts": { "formats": ["transcript-json"] }, "required": true, "cardinality": "one" }],
+    "outputs": [
+      { "name": "srt", "produces": { "formats": ["srt"] }, "cardinality": "one", "selectedBy": { "param": "formats", "includes": "srt" } },
+      { "name": "vtt", "produces": { "formats": ["vtt"] }, "cardinality": "one", "selectedBy": { "param": "formats", "includes": "vtt" } }
+    ],
+    "parameters": [{ "name": "formats", "label": "Subtitle formats", "type": "multi-enum", "options": ["srt", "vtt"], "minSelections": 1, "default": ["srt"] }]
+  }
+]
+```
+
+Operations `audio.transcribe` and `subtitles.generate`, and the text-based formats
+(`transcript-json`, `srt`, `vtt`), arrive in Stage 3. These examples show the target shape and
+were checked against the rules in sections 3 to 5 when this document was written.
 
 ### Structure
 
@@ -215,10 +320,15 @@ Stage 3. This example shows the target shape.)
 - **`inputs` (input slots)**: each has a stable slug (`source`), a label, what it accepts
   (kinds or formats), and whether it is required. Slots are how a definition asks for files
   without naming any.
-- **`parameters`**: workflow-level settings. Steps refer to them with `{ "param": "name" }`.
+- **`parameters`**: workflow-level settings, using the same types as operation parameters
+  (section 3). Steps refer to them with `{ "param": "name" }`. A referenced parameter must have the
+  same type as the step parameter it feeds, and its options or range must fit within the
+  step parameter's options or range.
 - **`steps`**: each has a stable ID (a slug, unique within the definition), a pinned
-  operation `op@version`, input references and parameter values.
-- **`outputs`**: the named deliverables the user receives, each pointing at a step output.
+  operation `op@version`, input references and parameter values. Omitted parameters take the
+  descriptor's defaults.
+- **`outputs`**: the named deliverables the user receives, each pointing at a step output
+  that the step actually produces.
   Naming of generated files is derived by the engine for now (see open decisions).
 - **`ui`**: optional layout data such as node positions for a future visual editor. The
   engine and validator ignore it. Layout never changes what a workflow does.
@@ -240,7 +350,8 @@ at the data level.
 ### What a definition must never contain
 
 - Artifact IDs, file names, file paths, URLs or storage locations.
-- User IDs, workspace IDs, account details or tokens.
+- Workflow IDs, version IDs, user IDs, workspace IDs, account details or tokens. Identity
+  belongs to the stored record, not the definition.
 - Secrets or API keys.
 - Machine-specific values of any kind.
 - Fields not defined by the schema. Unknown fields are rejected, not ignored.
@@ -256,13 +367,19 @@ import, on save, before a run, and again inside the executing worker. In order:
 1. Parse and check `schemaVersion` is known. Migrate in memory if it is older (section 6).
 2. Check the structure against the schema. Reject unknown fields.
 3. Check every `op@version` exists in the registry and is runnable (not removed).
-4. Check parameter values against each operation's parameter specs.
-5. Check every reference resolves: slots exist, steps exist, outputs exist.
+4. Check parameter values against the parameter types in section 3. This covers literals
+   (type, options, ranges, multi-select counts, duplicates and empty selections) and
+   references: a `{ "param" }` reference must point to a workflow parameter of the same type
+   whose options or range fit within the step parameter's.
+5. Check every reference resolves: slots exist, steps exist, outputs exist, and each
+   referenced output port is actually produced given the step's parameters
+   (parameter-dependent outputs, section 3).
 6. Check the step graph is acyclic.
 7. Check type compatibility: the kinds and formats feeding each input are accepted by it.
 8. Check required inputs are connected and required slots are declared.
 9. Check size limits: number of steps, slots and parameters (limits are an open decision).
-10. Check the portability rules from section 4 (no forbidden content).
+10. Check the portability rules from section 4 (no forbidden content, no path separators or
+    URL schemes in string parameter values).
 11. Check each step has at least one runtime available to the current environment.
 
 Rejection always carries a plain-language reason that names the step and field. Validation
@@ -326,8 +443,11 @@ back, and the old version remains available.
 
 ### Keeping changes honest
 
-Each operation version has fixed test cases. Changing behavior in a way that breaks those
-tests without bumping the version fails the build (enforced from Stage 3 onward).
+Each operation version has fixed test cases that describe its documented behavior. A
+compatible change must keep them passing. If a change needs a test case edited to pass, it
+is a breaking change and needs a new version, unless the old expectation contradicted the
+documentation (a bug fix). Then the test change is made deliberately and called out in
+review. Enforced from Stage 3 onward.
 
 ## 7. Runs
 
@@ -380,9 +500,10 @@ A run record is created for every run and contains enough to understand and re-r
 Privacy rules for run records:
 
 - File contents are never recorded. Hashes and metadata are.
-- By default, AI prompts and responses are not stored. Template IDs, versions, settings and
-  hashes are stored instead, since rendered prompts often contain a user's transcript.
-  Storing content would be an explicit, opt-in choice (open decision).
+- Proposed default, pending the run-record privacy decision in `architecture.md`: AI prompts
+  and responses are not stored. Template IDs, versions, settings and hashes are stored
+  instead, since rendered prompts often contain a user's transcript. Storing content would be
+  an explicit, opt-in choice.
 - Run records follow the same workspace ownership and access rules as everything else.
 
 ### Reproducible does not mean identical
@@ -467,8 +588,8 @@ needs no redesign.
   workflow (fork) from that version.
 - **Import/export**: a JSON envelope containing the definition, the schema version and a
   list of operations used with versions. No artifacts and no account data. An import is
-  untrusted input: it is validated like any definition, embedded IDs are discarded and
-  fresh ones generated, and unknown operations or versions are reported clearly.
+  untrusted input: it is validated like any definition, identifiers outside the definition (for
+  example an exported workflow ID) are discarded and fresh ones generated, and unknown operations or versions are reported clearly.
 - **Sharing**: link-based sharing with revocable, expiring capability tokens, then
   permissions by role (viewer, commenter, editor, owner).
 - **Version history**: list versions, compare, restore (which creates a new version).
@@ -483,8 +604,8 @@ engine supports them. Reserving them now avoids a breaking redesign later.
 
 | Capability | Why it is needed | How it is reserved |
 |---|---|---|
-| Non-file artifacts (text, JSON) | Transcripts, show notes, lists of timestamps | `kind` is extensible. Stage 3 adds the first. |
-| Lists of results | "Extract clips" produces several outputs | `cardinality` field on ports, only `"one"` allowed for now |
+| Non-file artifacts (text, JSON) | Transcripts, show notes, lists of timestamps | `kind` is extensible. Stage 3 decides whether transcripts and subtitles use a new `text` kind or formats under an existing kind (open decision). |
+| Lists of results | "Extract clips" produces several outputs | `cardinality` field on ports, only `"one"` allowed for now. Parameter-dependent ports (section 3) cover a fixed set of optional outputs without lists. |
 | Run a step for each item in a list | Process every clip | A future step type. Not designed in detail yet. |
 | Sub-workflows | Reuse a workflow as a step | Operation ID namespace reserved for it. Not designed yet. |
 | AI operations | "Find highlights", "Write show notes" | Ordinary operations with `usesAI: true` and `determinism: "nondeterministic"`. The AI produces content inside the operation, never commands. |
@@ -500,7 +621,8 @@ as everything else.
 
 ### The flagship pipeline
 
-The definition in section 4. Note that `compress` and `audio` do not depend on each other,
+The definition in section 4. Because `formats` is a literal multi-select, the `subtitles` step
+produces both an SRT and a VTT port. Note that `compress` and `audio` do not depend on each other,
 so they could run at the same time, while `transcribe` waits for `audio`, and `subtitles`
 waits for `transcribe`. Transcription is a cloud step (`runtimes: ["cloud"]`), so the plan
 preview labels it and the user sees that audio leaves their device.

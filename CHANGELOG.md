@@ -12,8 +12,9 @@
 
 ### Added
 - `docs/workflow-model.md`: the contract for artifacts, formats, operations, workflow
-  definitions (input slots, parameters, outputs), validation, versions and compatibility,
-  runs, reproducibility, portability, workspaces, and reserved capabilities.
+  definitions (input slots, parameters including multi-select, outputs), parameter-dependent
+  output ports, validation, versions and compatibility, runs, reproducibility, portability,
+  workspaces, and reserved capabilities.
 - `docs/roadmap.md`: stages 2 to 8 and the phases after the private beta.
 - `docs/stage-2-requirements.md`: revised Stage 2 requirements.
 
