@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased: architecture update (documentation only)
+
+### Changed
+- `docs/architecture.md` rewritten for the expanded product direction: four product areas,
+  twelve architectural principles, descriptor versus implementation split, package plan,
+  collaboration growth path, and a table of open decisions.
+- `docs/dependencies.md`: LGPL `sharp-libvips` recorded as provisionally accepted, with a
+  pre-release compliance checklist.
+- README documentation list updated.
+
+### Added
+- `docs/workflow-model.md`: the contract for artifacts, formats, operations, workflow
+  definitions (input slots, parameters including multi-select, outputs), parameter-dependent
+  output ports, validation, versions and compatibility, runs, reproducibility, portability,
+  workspaces, and reserved capabilities.
+- `docs/roadmap.md`: stages 2 to 8 and the phases after the private beta.
+- `docs/stage-2-requirements.md`: revised Stage 2 requirements.
+
+No application code was changed.
+
 ## 0.1.0: Stage 1, foundation
 
 ### Added

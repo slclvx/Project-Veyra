@@ -66,7 +66,10 @@ None required in Stage 1. When a stage needs one (for example an AI API key), it
 
 ## Documentation
 
-- `docs/architecture.md`: decisions and planned structure
+- `docs/architecture.md`: product direction, principles, structure, open decisions
+- `docs/workflow-model.md`: how workflows, operations, versions, runs and workspaces are modeled
+- `docs/roadmap.md`: stages and what is deliberately postponed
+- `docs/stage-2-requirements.md`: detailed requirements for the next stage
 - `docs/dependencies.md`: every dependency, its license, and review notes
 - `CHANGELOG.md`: what changed and when
 
